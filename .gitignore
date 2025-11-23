@@ -1,0 +1,11 @@
+venv/
+__pycache__
+screenshots/
+*.png
+*.jpg
+*.jpeg
+logs/
+*.log
+.env
+.env.local
+.env.*
