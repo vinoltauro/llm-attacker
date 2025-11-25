@@ -28,14 +28,22 @@ class VisualWorkingMemory:
         
         log.info(f"Added observation: {len(observation.characters)} chars at iteration {observation.iteration}")
     
+    # In src/memory/visual_memory.py
+
     def get_most_common_character(self) -> Optional[str]:
-        """Get the character that appears most frequently across all views"""
         if not self.character_counts:
             return None
         
+        # Get the top candidate
         most_common = self.character_counts.most_common(1)
         if most_common:
             char, count = most_common[0]
+            
+            # NEW RULE: Must be seen at least 3 times to be "sure"
+            if count < 3:
+                log.warning(f"Candidate '{char}' only seen {count} times - insufficient evidence.")
+                return None
+                
             log.info(f"Most common character: '{char}' (appeared {count} times)")
             return char
         return None

@@ -10,10 +10,11 @@ class Config:
     
     # CAPTCHA Configuration
     CAPTCHA_URL = os.getenv("CAPTCHA_URL", "https://group4.kokax.com/")
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-latest")
+    # GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-latest")
+    GEMINI_MODEL = "models/gemini-2.0-flash-001"
     
     # Agent Parameters
-    MAX_ITERATIONS = int(os.getenv("MAX_ITERATIONS", 5))
+    MAX_ITERATIONS = int(os.getenv("MAX_ITERATIONS", 10))
     CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", 0.85))
     ROTATION_DELAY = float(os.getenv("ROTATION_DELAY", 0.8))
     HUMAN_DELAY_MIN = float(os.getenv("HUMAN_DELAY_MIN", 1.2))

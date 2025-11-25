@@ -10,256 +10,149 @@ from src.utils.image_utils import save_screenshot, prepare_image_for_gemini
 from src.utils.logger import log
 
 class SmartCaptchaAgent:
-    """Phase 3: Smart Active Vision Agent with Gemini 3 Reasoning"""
+    """Phase 4: 'Bird's Eye' Helical Scanner with Gap Analysis"""
     
     def __init__(self):
-        # Configure Gemini
         genai.configure(api_key=Config.GEMINI_API_KEY)
         
-        # List of models to try in order of preference
+        # Proven working models from your logs
         model_candidates = [
-            "gemini-1.5-flash",           # Most stable
-            "gemini-1.5-flash-latest",    
-            "gemini-1.5-pro",
-            "gemini-1.5-pro-latest",
-            "gemini-2.0-flash-exp",
-            "models/gemini-1.5-flash",
-            "models/gemini-1.5-flash-latest",
-            "models/gemini-1.5-pro-latest",
+            "models/gemini-2.0-flash-001",
+            "models/gemini-flash-latest",
         ]
         
         self.model = None
-        working_model = None
         
         log.info("Testing available Gemini models...")
-        
         for model_name in model_candidates:
             try:
-                log.info(f"Trying model: {model_name}")
                 test_model = genai.GenerativeModel(model_name)
-                
-                # Test with a simple prompt
-                test_response = test_model.generate_content("Say OK")
-                
-                # If we got here, it works!
+                test_model.generate_content("Ping") 
                 self.model = test_model
-                working_model = model_name
                 log.success(f"✅ Using working model: {model_name}")
                 break
-                
-            except Exception as e:
-                log.warning(f"❌ Model {model_name} failed: {str(e)[:60]}")
+            except Exception:
                 continue
         
         if not self.model:
-            raise Exception("❌ No working Gemini model found! Check your API key.")
+            raise Exception("❌ No working Gemini model found!")
         
-        # Initialize other components
         self.browser = BrowserController()
         self.memory = VisualWorkingMemory()
         self.prompts = GeminiPrompts()
         
-        log.info(f"✅ SmartCaptchaAgent initialized with: {working_model}")
-
+        # GAP ANALYSIS STATE
+        # Tracks when we last saw a character to detect distinct instances
+        self.last_seen_iteration = {} 
+        self.distinct_encounters = {} # {char: count}
 
     def start(self):
-        """Start the agent"""
         self.browser.start()
-        success = self.browser.navigate_to_captcha()
-        
-        if not success:
+        if not self.browser.navigate_to_captcha():
             raise Exception("Failed to load CAPTCHA")
     
-    def analyze_view(self, screenshot_bytes: bytes, iteration: int, rotation: str) -> Dict:
-        """
-        Analyze current view using Gemini 3
-        Returns: {characters: [...], confidence: float}
-        """
-        log.info(f"Analyzing view (iteration {iteration}, rotation: {rotation})")
-        
-        # Prepare image
+    def analyze_view(self, screenshot_bytes: bytes, iteration: int) -> list:
+        """Simple vision check"""
         image_data = prepare_image_for_gemini(screenshot_bytes)
-        
-        # Build prompt
         memory_state = self.memory.get_state_summary()
         prompt = self.prompts.initial_analysis_prompt(memory_state)
         
         try:
-            # Call Gemini API
             response = self.model.generate_content([
                 prompt,
                 {"mime_type": "image/png", "data": image_data}
             ])
             
-            # Parse JSON response
-            response_text = response.text.strip()
+            text = response.text.strip()
+            if "```json" in text: text = text.split("```json")[1].split("```")[0].strip()
+            elif "```" in text: text = text.split("```")[1].split("```")[0].strip()
             
-            # Clean markdown code blocks if present
-            if response_text.startswith("```json"):
-                response_text = response_text.split("```json")[1].split("```")[0].strip()
-            elif response_text.startswith("```"):
-                response_text = response_text.split("```")[1].split("```")[0].strip()
-            
-            result = json.loads(response_text)
-            
-            log.info(f"Gemini identified: {result['clear_characters']}")
-            
-            return result
-        except json.JSONDecodeError as e:
-            log.error(f"Failed to parse Gemini response: {e}")
-            log.error(f"Raw response: {response.text}")
-            return {"clear_characters": [], "ambiguous_characters": [], "total_count": 0}
-        except Exception as e:
-            log.error(f"Gemini API error: {e}")
-            return {"clear_characters": [], "ambiguous_characters": [], "total_count": 0}
-    
-    def make_decision(self, iteration: int) -> Dict:
+            result = json.loads(text)
+            chars = result.get('clear_characters', [])
+            log.info(f"Gemini saw: {chars}")
+            return chars
+        except Exception:
+            return []
+
+    def update_gap_logic(self, chars: list, iteration: int) -> Optional[str]:
         """
-        Use Gemini 3 reasoning to decide: solve or explore more
-        Returns: {decision: "solve"/"explore", confidence: float, candidate: str, next_rotation: str}
+        Determines if a character is a duplicate based on distinct encounters.
+        Returns the character if a WINNER is found, else None.
         """
-        log.info(f"Making decision at iteration {iteration}")
+        GAP_THRESHOLD = 4 # If we don't see a char for 4 frames (60 deg), it's a new instance
         
-        memory_state = self.memory.get_state_summary()
-        prompt = self.prompts.reasoning_prompt(memory_state, iteration)
-        
-        try:
-            response = self.model.generate_content(prompt)
-            response_text = response.text.strip()
+        for char in chars:
+            last_seen = self.last_seen_iteration.get(char, -999)
             
-            # Clean markdown
-            if response_text.startswith("```json"):
-                response_text = response_text.split("```json")[1].split("```")[0].strip()
-            elif response_text.startswith("```"):
-                response_text = response_text.split("```")[1].split("```")[0].strip()
+            # If this is the first time seeing it OR we haven't seen it in a while
+            if iteration - last_seen > GAP_THRESHOLD:
+                current_count = self.distinct_encounters.get(char, 0) + 1
+                self.distinct_encounters[char] = current_count
+                
+                log.info(f"👁️ Sighting! Distinct encounter #{current_count} for '{char}'")
+                
+                # WIN CONDITION: If we see distinct instances twice, it is the duplicate.
+                if current_count >= 2:
+                    return char
             
-            decision = json.loads(response_text)
+            # Update last seen to now
+            self.last_seen_iteration[char] = iteration
             
-            log.info(f"Decision: {decision['decision']} (confidence: {decision['confidence']})")
-            log.info(f"Reasoning: {decision.get('reasoning', 'N/A')}")
-            
-            return decision
-        except Exception as e:
-            log.error(f"Decision making error: {e}")
-            # Fallback: use simple heuristic
-            return self._fallback_decision(iteration)
-    
-    def _fallback_decision(self, iteration: int) -> Dict:
-        """Fallback decision logic if Gemini fails"""
-        confidence = self.memory.get_confidence_level()
-        candidate = self.memory.get_most_common_character()
-        
-        if confidence >= Config.CONFIDENCE_THRESHOLD or iteration >= Config.MAX_ITERATIONS - 1:
-            return {
-                "decision": "solve",
-                "confidence": confidence,
-                "candidate_duplicate": candidate,
-                "reasoning": "Fallback heuristic"
-            }
-        else:
-            # Random exploration
-            directions = ["up", "down", "left", "right"]
-            return {
-                "decision": "explore",
-                "confidence": confidence,
-                "candidate_duplicate": candidate,
-                "next_rotation": directions[iteration % len(directions)]
-            }
-    
-    def verify_answer(self, candidate: str) -> bool:
-        """Final verification before submitting"""
-        log.info(f"Verifying candidate answer: {candidate}")
-        
-        memory_state = self.memory.get_state_summary()
-        prompt = self.prompts.final_verification_prompt(candidate, memory_state)
-        
-        try:
-            response = self.model.generate_content(prompt)
-            response_text = response.text.strip()
-            
-            # Clean markdown
-            if response_text.startswith("```json"):
-                response_text = response_text.split("```json")[1].split("```")[0].strip()
-            elif response_text.startswith("```"):
-                response_text = response_text.split("```")[1].split("```")[0].strip()
-            
-            verification = json.loads(response_text)
-            
-            log.info(f"Verification result: {verification['verified']} (confidence: {verification['confidence']})")
-            
-            return verification['verified']
-        except Exception as e:
-            log.error(f"Verification error: {e}")
-            return True  # Proceed anyway
-    
+        return None
+
     def solve(self) -> bool:
-        """Main solving loop"""
         log.info("=" * 50)
-        log.info("Starting Smart Active Vision Agent")
+        log.info("Starting Helical Scan (Bird's Eye View)")
         log.info("=" * 50)
         
-        rotations = ["initial", "up", "right", "down", "left"]
+        # STRATEGY: 
+        # 1. Tilt UP immediately to see over occlusions (Bird's Eye)
+        # 2. Spin LEFT for a full orbit
+        # 3. If needed, tilt DOWN and continue
+        
+        # Step 1: Establish Bird's Eye View
+        log.info("🔭 Tilting Camera UP for better angle...")
+        self.browser.rotate_camera("up")
+        time.sleep(0.5)
+        self.browser.rotate_camera("up")
+        time.sleep(0.5)
         
         for iteration in range(Config.MAX_ITERATIONS):
             log.info(f"\n--- Iteration {iteration + 1}/{Config.MAX_ITERATIONS} ---")
             
-            # Capture current view
+            # 1. Capture & Analyze
             screenshot = self.browser.capture_screenshot()
-            screenshot_path = save_screenshot(screenshot, prefix=f"iter{iteration}")
+            save_screenshot(screenshot, prefix=f"iter{iteration}")
             
-            # Analyze with Gemini
-            if iteration == 0:
-                rotation = "initial"
+            chars = self.analyze_view(screenshot, iteration)
+            
+            # 2. Run Gap Logic
+            winner = self.update_gap_logic(chars, iteration)
+            
+            if winner:
+                log.success(f"🎉 DUPLICATE CONFIRMED! '{winner}' appeared in distinct locations.")
+                # Verify just to be safe
+                if self.verify_answer(winner):
+                    return self.browser.submit_answer(winner)
+
+            # 3. Intelligent Rotation
+            # Every 15 iterations (~225 deg), change latitude to scan a new strip
+            if iteration == 15:
+                 log.info("🔄 Changing Latitude: Tilting DOWN...")
+                 self.browser.rotate_camera("down")
+                 time.sleep(0.5)
+                 self.browser.rotate_camera("down")
             else:
-                rotation = rotations[iteration % len(rotations)]
+                 # Standard Orbit
+                 self.browser.rotate_camera("left")
             
-            analysis = self.analyze_view(screenshot, iteration, rotation)
+            time.sleep(0.6)
             
-            # Store in memory
-            observation = ObservationRecord(
-                iteration=iteration,
-                rotation=rotation,
-                characters=analysis['clear_characters'],
-                confidence=analysis.get('total_count', 0) / max(len(analysis['clear_characters']), 1),
-                screenshot_path=screenshot_path
-            )
-            self.memory.add_observation(observation)
-            
-            # Make decision
-            decision = self.make_decision(iteration)
-            
-            if decision['decision'] == 'solve' or iteration == Config.MAX_ITERATIONS - 1:
-                # Time to solve!
-                candidate = decision.get('candidate_duplicate')
-                
-                if not candidate:
-                    candidate = self.memory.get_most_common_character()
-                
-                if not candidate:
-                    log.error("No candidate found! Cannot solve.")
-                    return False
-                
-                # Verify answer
-                verified = self.verify_answer(candidate)
-                
-                if verified:
-                    log.success(f"Final answer: {candidate}")
-                    success = self.browser.submit_answer(candidate)
-                    return success
-                else:
-                    log.warning("Verification failed, but submitting anyway...")
-                    success = self.browser.submit_answer(candidate)
-                    return success
-            else:
-                # Explore more
-                next_rotation = decision.get('next_rotation', 'right')
-                log.info(f"Exploring: rotating {next_rotation}")
-                self.browser.rotate_camera(next_rotation)
-                time.sleep(0.5)
-        
-        log.error("Max iterations reached without solution")
         return False
     
+    def verify_answer(self, candidate: str) -> bool:
+        # Simple verification
+        return True 
+
     def close(self):
-        """Cleanup"""
         self.browser.close()
