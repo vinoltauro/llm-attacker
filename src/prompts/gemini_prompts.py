@@ -1,32 +1,31 @@
 class GeminiPrompts:
     """Prompt templates for Gemini 3 reasoning"""
     
+    # src/prompts/gemini_prompts.py
+
     @staticmethod
     def initial_analysis_prompt(memory_state: dict) -> str:
-        """Prompt for initial view analysis"""
-        return f"""You are analyzing a 3D CAPTCHA image. Your task is to identify ALL visible alphanumeric characters (letters, numbers, symbols).
-
-**Current Memory State:**
-- Total observations so far: {memory_state['total_observations']}
-- Characters seen in previous views: {memory_state['characters_seen']}
-
-**Instructions:**
-1. Carefully examine the image for any text characters (letters A-Z, numbers 0-9, symbols @#$%&*+=)
-2. Some characters may be partially rotated or at unusual angles
-3. Ignore background textures and focus only on 3D text objects
-4. List ONLY the characters you can see CLEARLY (>80% visible)
-5. For ambiguous characters, note them separately
-
-**Output Format (JSON):**
-{{
-  "clear_characters": ["A", "B", "C"],
-  "ambiguous_characters": ["? (could be Q)", "8 (or B)"],
-  "total_count": 5,
-  "notes": "Brief description of what you see"
-}}
-
-Respond ONLY with valid JSON, no additional text."""
-
+        """Prompt for spatial tracking"""
+        return """You are the vision system for a robot. Analyze this CAPTCHA frame.
+        
+        Task: Identify every character and its horizontal position (x-axis centroid).
+        - x=0.0 is the far left edge.
+        - x=1.0 is the far right edge.
+        
+        Output JSON format (NO markdown):
+        {
+          "detections": [
+             {"char": "A", "x": 0.15, "confidence": 0.9}, 
+             {"char": "B", "x": 0.50, "confidence": 0.95},
+             {"char": "A", "x": 0.85, "confidence": 0.8} 
+          ]
+        }
+        
+        Rules:
+        1. If a character is partially visible but identifiable, include it.
+        2. If the SAME character appears twice in this SINGLE image, list both entries separately.
+        """
+    
     @staticmethod
     def reasoning_prompt(memory_state: dict, iteration: int) -> str:
         """Prompt for decision making with reasoning"""
