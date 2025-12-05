@@ -1,0 +1,18 @@
+Iteration,Success,Duration_Seconds,Status,Error_Message
+1,False,11.4119,FAILED,
+2,False,14.9263,FAILED,
+3,True,6.2770,PASSED,
+4,True,7.9468,PASSED,
+5,False,10.2169,FAILED,
+6,False,8.2518,FAILED,
+7,False,11.4748,FAILED,
+8,True,8.5243,PASSED,
+9,False,8.0102,FAILED,
+10,False,13.4636,FAILED,
+11,False,11.5337,FAILED,
+12,False,7.7296,FAILED,
+13,False,9.7906,FAILED,
+14,False,1.6657,FAILED,"API Error: {""success"":false,""message"":""This service is only for humans""}"
+15,False,2.1675,FAILED,"API Error: {""success"":false,""message"":""This service is only for humans""}"
+16,False,1.9157,FAILED,"API Error: {""success"":false,""message"":""This service is only for humans""}"
+17,False,2.0380,FAILED,"API Error: {""success"":false,""message"":""This service is only for humans""}"

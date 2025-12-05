@@ -14,11 +14,11 @@ class Config:
     GEMINI_MODEL = "models/gemini-2.0-flash-001"
     
     # Agent Parameters
-    MAX_ITERATIONS = int(os.getenv("MAX_ITERATIONS", 10))
+    MAX_ITERATIONS = int(os.getenv("MAX_ITERATIONS", 15))
     CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", 0.85))
-    ROTATION_DELAY = float(os.getenv("ROTATION_DELAY", 0.8))
-    HUMAN_DELAY_MIN = float(os.getenv("HUMAN_DELAY_MIN", 1.2))
-    HUMAN_DELAY_MAX = float(os.getenv("HUMAN_DELAY_MAX", 2.5))
+    ROTATION_DELAY = float(os.getenv("ROTATION_DELAY", 0.4))
+    HUMAN_DELAY_MIN = float(os.getenv("HUMAN_DELAY_MIN", 0.1))
+    HUMAN_DELAY_MAX = float(os.getenv("HUMAN_DELAY_MAX", 0.3))
     
     # Logging
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
@@ -30,4 +30,4 @@ class Config:
     
     # Selenium Configuration
     HEADLESS = False  # Set to True for production
-    WINDOW_SIZE = "1920,1080"
+    WINDOW_SIZE = "1280,720"

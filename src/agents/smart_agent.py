@@ -71,7 +71,7 @@ class ObjectTracker:
                     'last_x': det['x'], 
                     'missed_frames': 0
                 }
-                log.info(f"🆕 New Object Tracked: '{det['char']}' (ID: {self.next_track_id}) at x={det['x']:.2f}")
+                log.info(f"New Object Tracked: '{det['char']}' (ID: {self.next_track_id}) at x={det['x']:.2f}")
                 self.next_track_id += 1
         
         # 3. Prune dead tracks (lost for too long)
@@ -115,13 +115,13 @@ class SmartCaptchaAgent:
                 test_model = genai.GenerativeModel(model_name)
                 test_model.generate_content("Ping") 
                 self.model = test_model
-                log.success(f"✅ Using working model: {model_name}")
+                log.success(f"Using working model: {model_name}")
                 break
             except Exception:
                 continue
         
         if not self.model:
-            raise Exception("❌ No working Gemini model found!")
+            raise Exception("No working Gemini model found!")
         
         self.browser = BrowserController()
         self.tracker = ObjectTracker()
@@ -177,7 +177,7 @@ class SmartCaptchaAgent:
             
             data = json.loads(text)
             detections = data.get('detections', [])
-            log.info(f"👁️ Gemini saw: {len(detections)} objects -> {[d['char'] for d in detections]}")
+            log.info(f"Gemini saw: {len(detections)} objects -> {[d['char'] for d in detections]}")
             return detections
             
         except Exception as e:
